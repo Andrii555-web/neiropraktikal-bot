@@ -9,27 +9,28 @@ import telebot
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-if not BOT_TOKEN or not GEMINI_API_KEY:
-    raise RuntimeError("Не найдены BOT_TOKEN или GEMINI_API_KEY в Secrets")
+MODEL = "gemini-3.5-flash-lite"
+
+if not BOT_TOKEN:
+    raise RuntimeError("Не найден BOT_TOKEN")
+
+if not GEMINI_API_KEY:
+    raise RuntimeError("Не найден GEMINI_API_KEY")
 
 bot = telebot.TeleBot(BOT_TOKEN)
 
+
 def ask_gemini(prompt):
-    model = "gemini-2.5-flash"
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?"
+        f"{MODEL}:generateContent?"
         + urllib.parse.urlencode({"key": GEMINI_API_KEY})
     )
 
     data = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ]
+        "contents": [{
+            "parts": [{"text": prompt}]
+        }]
     }
 
     request = urllib.request.Request(
@@ -44,24 +45,28 @@ def ask_gemini(prompt):
             result = json.loads(response.read().decode("utf-8"))
 
         candidates = result.get("candidates", [])
+
         if not candidates:
-            return "Не удалось получить ответ. Попробуй задать вопрос иначе."
+            return "Gemini не сформировал ответ. Попробуй ещё раз."
 
         parts = candidates[0].get("content", {}).get("parts", [])
+
         answer = "\n".join(
-            part.get("text", "") for part in parts if part.get("text")
+            part.get("text", "")
+            for part in parts
+            if part.get("text")
         )
 
-        return answer or "Не удалось сформировать ответ."
+        return answer or "Получен пустой ответ от Gemini."
 
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")
-        print("Ошибка Gemini:", error.code, details)
-        return "Сервис ИИ временно недоступен. Попробуй немного позже."
+        print("GEMINI HTTP ERROR:", error.code, details)
+        return f"Ошибка Gemini API: {error.code}. Проверь ключ и доступ к модели."
 
     except Exception as error:
-        print("Ошибка:", error)
-        return "Произошла ошибка. Попробуй отправить сообщение ещё раз."
+        print("GEMINI ERROR:", repr(error))
+        return "Не удалось связаться с Gemini. Попробуй позже."
 
 
 @bot.message_handler(commands=["start", "help"])
@@ -69,22 +74,28 @@ def start(message):
     bot.reply_to(
         message,
         "Привет! Я NeiroPraktikal 🤖\n\n"
-        "Я помогу с вопросами, идеями, текстами и полезными задачами.\n"
-        "Просто напиши мне сообщение."
+        "Я работаю на искусственном интеллекте Gemini.\n"
+        "Задай мне любой вопрос!"
     )
 
 
 @bot.message_handler(content_types=["text"])
 def handle_message(message):
-    bot.send_chat_action(message.chat.id, "typing")
-    answer = ask_gemini(message.text)
+    try:
+        bot.send_chat_action(message.chat.id, "typing")
+        answer = ask_gemini(message.text)
 
-    for i in range(0, len(answer), 4000):
-        bot.send_message(message.chat.id, answer[i:i + 4000])
+        for i in range(0, len(answer), 4000):
+            bot.send_message(message.chat.id, answer[i:i + 4000])
+
+    except Exception as error:
+        print("TELEGRAM ERROR:", repr(error))
+        bot.reply_to(message, "Произошла ошибка. Попробуй ещё раз.")
 
 
 if __name__ == "__main__":
-    print("NeiroPraktikal Bot запущен")
+    print("NeiroPraktikal запущен. Модель:", MODEL)
+
     bot.infinity_polling(
         timeout=30,
         long_polling_timeout=30,
