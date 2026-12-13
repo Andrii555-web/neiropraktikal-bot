@@ -1,2 +1,1 @@
 # neiropraktikal-bot
-bot.ru
