@@ -7,9 +7,14 @@ on:
     branches:
       - main
 
+concurrency:
+  group: neiropraktikal-telegram-bot
+  cancel-in-progress: true
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
 
     steps:
       - name: Download project
@@ -18,12 +23,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
 
       - name: Install libraries
-        run: pip install pyTelegramBotAPI
+        run: pip install -r requirements.txt
 
-      - name: Start Telegram bot
+      - name: Start NeiroPraktikal Bot
         run: python bot.py
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
